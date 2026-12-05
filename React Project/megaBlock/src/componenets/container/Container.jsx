@@ -1,11 +1,11 @@
-import React, { Children } from 'react'
+import React from 'react'
 
-function Container() {
+function Container({ children }) {
   return (
     <div className='w-full max-w-7xl mx-auto ps-4'>
-        {Children}
+        {children}
     </div>
   )
 }
 
-export default Container
+export default Container;

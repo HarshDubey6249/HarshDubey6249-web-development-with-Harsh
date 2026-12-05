@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import "./App.css";
 import { useDispatch } from "react-redux";
@@ -18,28 +19,37 @@ function App() {
       .getCurrentUser()
       .then((userData) => {
         if (userData) {
-          dispatch(login({ userData }));
+          dispatch(login(userData));
         } else {
           dispatch(logout());
         }
       })
       .catch((err) => {
         console.log("Auth error: app.jsx", err);
+        dispatch(logout());
       })
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [dispatch]);
 
-  return !loading ? (
-    <div class="min-h-screen flex flex-wrap content-between bg-gray-400 ">
+  if (loading) {
+    return <div>Loading...</div>;
+  }
+
+  return (
+    <div className="min-h-screen flex flex-wrap content-between bg-gray-400">
       <div className="w-full block">
         <Header />
-        <main>Todo: {/*<Outlet/>*/}</main>
+
+        <main>
+          <Outlet />
+        </main>
+
         <Footer />
       </div>
     </div>
-  ) : null;
+  );
 }
 
 export default App;

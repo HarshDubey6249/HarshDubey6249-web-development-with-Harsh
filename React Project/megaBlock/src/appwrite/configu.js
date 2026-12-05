@@ -1,65 +1,123 @@
 // Import Appwrite configuration.
-// This file contains your Appwrite URL, Project ID,
-// Database ID, Collection ID, and Bucket ID.
 import config from "../config/config.js";
 
-// Import required classes and utilities from Appwrite SDK.
-import { Client, Databases, Storage, Query, ID, Account } from "appwrite";
+// Import required Appwrite classes.
+import { Client, Account, Databases, Storage, Query, ID } from "appwrite";
 
-// Create a class to manage all Appwrite database and storage operations.
-export class DatabseSerivices {
-  // Create an Appwrite client.
-  // The client is responsible for connecting our application to Appwrite.
+// Create a class to manage Appwrite operations.
+export class DatabaseService {
+  // Create one Appwrite client.
+  // All Appwrite services will use this client.
   client = new Client();
 
-  // These variables will store Appwrite service objects.
+  // Declare service variables.
+  account;
   databases;
   bucket;
 
-  // Constructor runs automatically whenever we create an object
-  // of this class.
+  // Constructor executes when an object is created.
   constructor() {
-    // Connect our application to the Appwrite server.
+    // Validate important configuration values.
+    // This prevents accidentally sending requests
+    // with undefined or empty project configuration.
+    const requiredValues = {
+      appwriteUrl: config.appwriteUrl,
+      appwriteProjectId: config.appwriteProjectId,
+    };
+
+    for (const [key, value] of Object.entries(requiredValues)) {
+      if (!value || value === "undefined") {
+        throw new Error(`Missing Appwrite configuration: ${key}`);
+      }
+    }
+
+    // Connect the client to Appwrite.
     this.client
-      .setEndpoint(config.appwriteUrl) // Set Appwrite server URL.
-      .setProject(config.appwriteProjectId); // Set Project ID.
+      .setEndpoint(config.appwriteUrl)
+      .setProject(config.appwriteProjectId);
 
-    // Create an Account service.
-    // Useful for login, logout, registration, and user authentication.
-    // this.account = new Account(this.client);
+    // Initialize authentication service.
+    this.account = new Account(this.client);
 
-    // Create a Database service.
-    // We use this to create, read, update, and delete documents.
+    // Initialize database service.
     this.databases = new Databases(this.client);
 
-    // Create a Storage service.
-    // We use this to upload, delete, and preview files.
+    // Initialize storage service.
     this.bucket = new Storage(this.client);
   }
 
-  // =====================================================
-  // CREATE POST
-  // =====================================================
+  // ==================================================
+  // AUTHENTICATION METHODS
+  // ==================================================
 
-  // This method creates a new blog post in the Appwrite database.
-  //
-  // We receive an object containing:
-  // title         = Title of the blog post.
-  // slug          = Unique Appwrite document ID.
-  // content       = Main content of the blog post.
-  // featuredImage = Image file ID or image reference.
-  // status        = Post status (active or inactive).
-  // userId        = ID of the user who created the post.
+  // Get currently logged-in user.
+  async getCurrentUser() {
+    try {
+      // account.get() returns the current user details.
+      return await this.account.get();
+    } catch (error) {
+      // A 401 generally means there is no valid session.
+      // A 404 is not automatically an unauthenticated state.
+      console.error("Get Current User Error:", error);
+
+      if (error.code === 401) {
+        return null;
+      }
+
+      // Re-throw unexpected errors so they can be investigated.
+      throw error;
+    }
+  }
+
+  // Create a new user account.
+  async createAccount({ email, password, name }) {
+    try {
+      // ID.unique() generates a unique user ID.
+      return await this.account.create(ID.unique(), email, password, name);
+    } catch (error) {
+      console.error("Create Account Error:", error);
+      throw error;
+    }
+  }
+
+  // Login an existing user using email and password.
+  async login({ email, password }) {
+    try {
+      // Create an email-password session.
+      return await this.account.createEmailPasswordSession(email, password);
+    } catch (error) {
+      console.error("Login Error:", error);
+      throw error;
+    }
+  }
+
+  // Logout the currently logged-in user.
+  async logout() {
+    try {
+      // Delete the current session.
+      return await this.account.deleteSession("current");
+    } catch (error) {
+      console.error("Logout Error:", error);
+      throw error;
+    }
+  }
+
+  // ==================================================
+  // CREATE POST
+  // ==================================================
 
   async createPost({ title, slug, content, featuredImage, status, userId }) {
     try {
-      // createDocument() inserts a new document into the collection.
+      // Create a new document in the posts collection.
       return await this.databases.createDocument(
-        config.appwriteDatabaseId, // Database ID.
-        config.appwriteCollectionId, // Collection ID.
-        slug, // Unique document ID.
+        config.appwriteDatabaseId,
+        config.appwriteCollectionId,
 
-        // Data that will be saved inside the document.
+        // Use the supplied slug as the document ID.
+        // It must be unique and satisfy Appwrite ID rules.
+        slug,
+
+        // Document attributes.
         {
           title,
           content,
@@ -69,29 +127,22 @@ export class DatabseSerivices {
         },
       );
     } catch (error) {
-      // Display an error if post creation fails.
-      console.log("Create Post Error =", error);
+      console.error("Create Post Error:", error);
+      throw error;
     }
   }
 
-  // =====================================================
+  // ==================================================
   // UPDATE POST
-  // =====================================================
-
-  // This method updates an existing blog post.
-  //
-  // slug = Document ID of the post we want to update.
-  // The second parameter contains the updated post information.
+  // ==================================================
 
   async updatePost(slug, { title, content, featuredImage, status }) {
     try {
-      // updateDocument() updates an existing document.
+      // Update an existing document.
       return await this.databases.updateDocument(
-        config.appwriteDatabaseId, // Database ID.
-        config.appwriteCollectionId, // Collection ID.
-        slug, // Document ID of the post.
-
-        // New data that we want to save.
+        config.appwriteDatabaseId,
+        config.appwriteCollectionId,
+        slug,
         {
           title,
           content,
@@ -100,170 +151,120 @@ export class DatabseSerivices {
         },
       );
     } catch (error) {
-      // Display an error if updating fails.
-      console.log("Update Post Error =", error);
-    }
-  }
-
-  // =====================================================
-  // DELETE POST
-  // =====================================================
-
-  // This method permanently deletes a blog post.
-  //
-  // slug = Appwrite document ID of the post.
-
-  async deletePost(slug) {
-    try {
-      // deleteDocument() removes the selected document
-      // from the Appwrite database.
-      return await this.databases.deleteDocument(
-        config.appwriteDatabaseId, // Database ID.
-        config.appwriteCollectionId, // Collection ID.
-        slug, // Document ID to delete.
-      );
-    } catch (error) {
-      // Display an error if deletion fails.
-      console.log("Delete Post Error =", error);
-    }
-  }
-
-  // =====================================================
-  // GET SINGLE POST
-  // =====================================================
-
-  // This method retrieves one specific blog post.
-  //
-  // slug = Appwrite document ID of the post.
-
-  async getPost(slug) {
-    try {
-      // getDocument() fetches a single document
-      // from the Appwrite database.
-      return await this.databases.getDocument(
-        config.appwriteDatabaseId, // Database ID.
-        config.appwriteCollectionId, // Collection ID.
-        slug, // Document ID of the required post.
-      );
-    } catch (error) {
-      // Display an error if the post is not found
-      // or if the database request fails.
-      console.log("Get Post Error =", error);
-
-      // Pass the error to the function that called getPost().
+      console.error("Update Post Error:", error);
       throw error;
     }
   }
 
-  // =====================================================
-  // GET ALL POSTS
-  // =====================================================
+  // ==================================================
+  // DELETE POST
+  // ==================================================
 
-  // This method retrieves multiple blog posts.
-  //
-  // queries = Conditions used to filter database results.
-  //
-  // By default, it retrieves only posts whose status is "active".
-  //
-  // You can also pass different queries when calling this method.
+  async deletePost(slug) {
+    try {
+      // Delete a document using its document ID.
+      return await this.databases.deleteDocument(
+        config.appwriteDatabaseId,
+        config.appwriteCollectionId,
+        slug,
+      );
+    } catch (error) {
+      console.error("Delete Post Error:", error);
+      throw error;
+    }
+  }
+
+  // ==================================================
+  // GET SINGLE POST
+  // ==================================================
+
+  async getPost(slug) {
+    try {
+      // Fetch one document.
+      return await this.databases.getDocument(
+        config.appwriteDatabaseId,
+        config.appwriteCollectionId,
+        slug,
+      );
+    } catch (error) {
+      console.error("Get Post Error:", error);
+      throw error;
+    }
+  }
+
+  // ==================================================
+  // GET ALL POSTS
+  // ==================================================
 
   async getPosts(queries = [Query.equal("status", "active")]) {
     try {
-      // listDocuments() retrieves multiple documents
-      // from the selected Appwrite collection.
+      // Fetch documents using the supplied queries.
       return await this.databases.listDocuments(
-        config.appwriteDatabaseId, // Database ID.
-        config.appwriteCollectionId, // Collection ID.
-        queries, // Filtering conditions.
+        config.appwriteDatabaseId,
+        config.appwriteCollectionId,
+        queries,
       );
     } catch (error) {
-      // Display an error if fetching posts fails.
-      console.log("Get Posts Error =", error);
+      console.error("Get Posts Error:", error);
+      throw error;
     }
   }
 
-  // =====================================================
-  // UPLOAD FILE
-  // =====================================================
-
-  // This method uploads an image or another file
-  // to Appwrite Storage.
-  //
-  // file = File object selected by the user.
-  // Example: image selected using an HTML input field.
+  // ==================================================
+  // FILE UPLOAD
+  // ==================================================
 
   async uploadFile(file) {
     try {
-      // createFile() uploads a file to the Appwrite Storage bucket.
+      // Upload a file to the configured storage bucket.
       return await this.bucket.createFile(
-        config.appwriteBucketId, // Storage Bucket ID.
-        ID.unique(), // Generate a unique ID for the uploaded file.
-        file, // Actual file that we want to upload.
+        config.appwriteBucketId,
+        ID.unique(),
+        file,
       );
     } catch (error) {
-      // Display an error if uploading fails.
-      console.log("UploadFile Error =", error);
-
-      // Return false to indicate upload failure.
-      return false;
+      console.error("Upload File Error:", error);
+      throw error;
     }
   }
 
-  // =====================================================
+  // ==================================================
   // DELETE FILE
-  // =====================================================
-
-  // This method deletes an uploaded file from Appwrite Storage.
-  //
-  // fileId = Unique ID of the uploaded file.
+  // ==================================================
 
   async deleteFile(fileId) {
     try {
-      // deleteFile() permanently deletes the selected file
-      // from the specified storage bucket.
-      return await this.bucket.deleteFile(
-        config.appwriteBucketId, // Storage Bucket ID.
-        fileId, // ID of the file we want to delete.
-      );
+      // Delete an uploaded file.
+      return await this.bucket.deleteFile(config.appwriteBucketId, fileId);
     } catch (error) {
-      // Display an error if file deletion fails.
-      console.log("Delete File Error =", error);
-
-      // Return false if deletion is unsuccessful.
-      return false;
+      console.error("Delete File Error:", error);
+      throw error;
     }
   }
 
-  // =====================================================
+  // ==================================================
   // GET FILE PREVIEW
-  // =====================================================
+  // ==================================================
 
-  // This method generates a preview URL for an uploaded image.
-  //
-  // fileId = Unique ID of the uploaded file.
-  //
-  // We can use the returned URL inside an HTML img tag
-  // to display the uploaded image.
-
+  // GET ORIGINAL FILE URL
   getFilePreview(fileId) {
-    // getFilePreview() generates a URL for displaying the file.
-    return this.bucket.getFilePreview(
-      config.appwriteBucketId, // Storage Bucket ID.
-      fileId, // ID of the image we want to preview.
-    );
+    try {
+      if (!fileId) {
+        console.error("File ID is missing");
+        return "";
+      }
+
+      // Get the original file instead of generating an image preview.
+      return this.bucket.getFileView(config.appwriteBucketId, fileId);
+    } catch (error) {
+      console.error("Get File View Error:", error);
+      return "";
+    }
   }
 }
 
-// =====================================================
-// CREATE SERVICE OBJECT
-// =====================================================
+// Create one reusable instance of DatabaseService.
+const databaseService = new DatabaseService();
 
-// Create one object of the DatabseSerivices class.
-//
-// We can now use this object throughout our application
-// to access all database and storage methods.
-
-const databaseServices = new DatabseSerivices();
-
-// Export the object so that other files can use these methods.
-export default databaseServices;
+// Export the instance for use throughout React.
+export default databaseService;

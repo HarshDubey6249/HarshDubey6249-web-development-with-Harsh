@@ -212,35 +212,81 @@ export class AuthServices {
     - password
   */
 
-  async logIn({ email, password }) {
+  
+/*
+  STEP 1: CREATE LOGIN METHOD
 
-    try {
+  async:
+  Allows us to use await inside this function.
 
-      /*
-        createEmailSession():
+  logIn():
+  This method is responsible for logging in an existing user.
 
-        Sends the email and password to Appwrite.
+  { email, password }:
+  We receive an object and extract email and password
+  using JavaScript object destructuring.
 
-        If the credentials are valid,
-        Appwrite creates a login session.
+  Example:
+  logIn({
+    email: "harsh@gmail.com",
+    password: "12345678"
+  })
+*/
 
-        We return the session result to the caller.
-      */
+async logIn({ email, password }) {
 
-      return await this.account.createEmailSession(
-        email,
-        password
-      );
+  try {
 
-    } catch (error) {
+    /*
+      STEP 2: CREATE EMAIL-PASSWORD SESSION
 
-      /*
-        If login fails, pass the error to the caller.
-      */
+      this.account:
+      Refers to the Appwrite Account service
+      initialized inside the constructor.
 
-      throw error;
-    }
+      createEmailPasswordSession():
+      Sends the user's email and password to Appwrite.
+
+      email:
+      The email address entered by the user.
+
+      password:
+      The password entered by the user.
+
+      await:
+      Waits until Appwrite processes the login request.
+
+      return:
+      Returns the session object received from Appwrite.
+
+      If login is successful, Appwrite creates an
+      authenticated session for the user.
+    */
+
+    return await this.account.createEmailPasswordSession(
+      email,
+      password
+    );
+
+  } catch (error) {
+
+    /*
+      STEP 3: HANDLE LOGIN ERRORS
+
+      If Appwrite login fails, execution comes here.
+
+      error:
+      Contains the error information returned by Appwrite.
+
+      throw error:
+      Sends the error back to the component that called
+      this method, so Login.jsx can display the error.
+    */
+
+    throw error;
   }
+}
+
 
 
   /*
